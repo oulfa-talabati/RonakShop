@@ -538,10 +538,10 @@ function vStock(){
   if(!prods.length)return h+'<div class="card empty">'+I.big+'<div>'+(q?'لا توجد نتائج':'المخزن فارغ. أضيفي أول مودال بألوانه ومقاساته.')+'</div><button class="btn pri" data-act="newprod">'+I.plus+'إضافة مودال</button></div>';
   h+=tools(prods.length,'مودال',null,'pOld');
   h+='<div class="list">'+prods.map(p=>{
-    const t=prodTotals(p,sold);const out=t.low.filter(l=>l[2]<=0).length,lw=t.low.length-out;
+    const t=prodTotals(p,sold);
     return '<div class="orow"><span class="ono num" aria-label="رقم المودال">'+esc(PNO[p.id]||'')+'</span><button class="item" data-act="prod" data-id="'+esc(p.id)+'" style="flex-direction:row;align-items:flex-start;gap:12px">'+thumb(p)+'<div class="grow" style="display:flex;flex-direction:column;gap:4px;min-width:0"><div class="row between"><span class="t">'+esc(p.name)+'</span><span class="amt"><span class="num">'+fmt(t.r)+'</span> <small class="muted">قطعة</small></span></div>'+
      '<div class="s">'+(p.colors||[]).map(c=>swatch(c)+esc(c)).join('، ')+' · '+esc((p.sizes||[]).join(' '))+'</div>'+
-     '<div class="row between wrap sm" style="row-gap:4px"><span class="muted">بيع '+da(p.price)+' · شراء '+da(p.cost)+'</span><span>'+(out?'<span class="tag bad">'+out+' نفد</span> ':'')+(lw?'<span class="tag warn">'+lw+' قليل</span>':'')+(t.sd?' <span class="tag ok">بيع '+t.sd+'</span>':'')+'</span></div></div></button></div>';
+     '<div class="row between wrap sm" style="row-gap:4px"><span class="muted">بيع '+da(p.price)+' · شراء '+da(p.cost)+'</span><span>'+(t.sd?'<span class="tag ok">بيع '+t.sd+'</span>':'')+'</span></div></div></button></div>';
   }).join('')+'</div>';
   return h;
 }

@@ -294,7 +294,8 @@ const COLOR_HEX={'أسود':'#1d1d1d','أبيض':'#fafafa','أحمر':'#c0392b',
 const $=s=>document.querySelector(s);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n=v=>{const x=Number(String(v==null?'':v).replace(/\s/g,'').replace(',','.'));return isFinite(x)?x:0};
-const fmt=v=>Math.round(v||0).toLocaleString('en-US').replace(/,/g,' ');
+/* thousands separated by a no-break space: it stays one number inside Arabic text, never splits across lines or flips to "500 17" */
+const fmt=v=>Math.round(v||0).toLocaleString('en-US').replace(/,/g,'\u00A0');
 const da=v=>'<span style="white-space:nowrap"><span class="num">'+fmt(v)+'</span> <small>دج</small></span>';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const pad=x=>(x<10?'0':'')+x;
@@ -486,7 +487,7 @@ function orderItem(o){
   const c=oCalc(o);
   const models=(o.items||[]).map(it=>it.name+' ('+it.color+'، '+it.size+(n(it.qty)>1?' ×'+n(it.qty):'')+')').join(' · ');
   return '<div class="orow"><span class="ono num" aria-label="رقم الطلبية">'+esc(NO[o.id]||'')+'</span><button class="item" data-act="order" data-id="'+esc(o.id)+'">'+
-    '<div class="row between"><span class="t">'+esc(o.name||'زبونة')+'</span><span class="pill s-'+esc(o.status)+'">'+esc(SL[o.status]||'')+'</span></div>'+
+    '<div class="row between"><span class="t">'+esc(o.name||'زبونة')+(o.social?' <small class="muted" style="font-weight:400;font-size:13px">(<bdi>'+esc(o.social)+'</bdi>)</small>':'')+'</span><span class="pill s-'+esc(o.status)+'">'+esc(SL[o.status]||'')+'</span></div>'+
     '<div class="s">'+esc(models||'بدون قطع')+'</div>'+
     '<div class="row between sm"><span class="muted">'+esc(o.wilaya||'')+' · '+esc(dshow(o.date))+(multi()&&o.createdBy?' · '+esc(o.createdBy.name||''):'')+'</span><span class="amt">'+da(c.total)+'</span></div></button></div>';
 }
@@ -577,15 +578,30 @@ function vProfit(){
 
 /* ---------- sheets ---------- */
 let closeCur=null;
+/* phone back button: closes the open window first; on another tab goes home; on home press twice to leave */
+const HB={ign:0,pend:0,open:false,last:0};
+function hPush(){try{if(HB.ign>0)HB.pend++;else history.pushState({ronak:1},'')}catch(e){}}
+function hBack(){try{HB.ign++;history.back()}catch(e){HB.ign=Math.max(0,HB.ign-1)}}
+function closeSheetDom(){$('#layer').innerHTML='';HB.open=false;closeCur=null}
+addEventListener('popstate',()=>{
+  if(HB.ign>0){HB.ign--;if(HB.pend>0){HB.pend--;try{history.pushState({ronak:1},'')}catch(e){}}return}
+  const dlg=document.querySelector('.scrim.dlg');
+  if(dlg){dlg.remove();hPush();return}
+  if(HB.open){closeSheetDom();return}
+  if(V.tab!=='home'){V.tab='home';render();scrollTo(0,0);hPush();return}
+  if(Date.now()-HB.last<2000){try{history.back()}catch(e){}return}
+  HB.last=Date.now();toast('اضغطي مرة أخرى للخروج من التطبيق');hPush();
+});
 function sheet(title,body,foot,mount){
   const L=$('#layer');
+  if(!HB.open){HB.open=true;hPush()}
   L.innerHTML='<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="'+esc(title)+'"><div class="sh-h"><h3>'+esc(title)+'</h3><button class="ibtn" data-act="close" aria-label="إغلاق">'+I.x+'</button></div><div class="sh-b" id="shb">'+body+'</div>'+(foot?'<div class="sh-f">'+foot+'</div>':'')+'</div></div>';
-  closeCur=()=>{L.innerHTML='';closeCur=null};
+  closeCur=()=>{if(!HB.open)return;closeSheetDom();hBack()};
   $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')closeCur()});
   if(mount)mount();
 }
 function ask(msg,okLabel,cb){
-  const L=document.createElement('div');L.className='scrim';L.style.zIndex=70;L.style.alignItems='center';
+  const L=document.createElement('div');L.className='scrim dlg';L.style.zIndex=70;L.style.alignItems='center';
   L.innerHTML='<div class="sheet" style="max-width:420px;border-radius:20px;margin:16px"><div class="sh-b"><p style="margin:0">'+esc(msg)+'</p></div><div class="sh-f"><button class="btn" data-x="0">إلغاء</button><button class="btn pri" data-x="1">'+esc(okLabel)+'</button></div></div>';
   document.body.appendChild(L);
   L.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(e.target===L||b){L.remove();if(b&&b.dataset.x==='1')cb()}});
@@ -1031,6 +1047,7 @@ const toggleTheme=()=>{const r=document.documentElement;const dark=r.dataset.the
 $('#btnTheme').addEventListener('click',toggleTheme);$('#mbTheme').addEventListener('click',toggleTheme);
 $('#fileIn').addEventListener('change',e=>{const f=e.target.files[0];if(f)doImport(f);e.target.value=''});
 try{const t=localStorage.getItem(LS+'-theme');if(t)document.documentElement.dataset.theme=t}catch(_){}
+try{history.replaceState({ronak:0},'');history.pushState({ronak:1},'')}catch(e){}
 render();
 initStore();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));

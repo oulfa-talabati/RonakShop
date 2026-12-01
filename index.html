@@ -102,7 +102,7 @@ h2{font-size:21px} h3{font-size:18px}
 
 main{max-width:680px;margin:0 auto;padding:16px 16px 110px;display:flex;flex-direction:column;gap:16px}
 .tabs{position:fixed;bottom:0;inset-inline:0;z-index:30;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-.tabs-in{max-width:680px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+.tabs-in{max-width:680px;margin:0 auto;display:grid;grid-template-columns:repeat(var(--tabn,4),1fr)}
 .tab{background:none;border:0;padding:9px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;color:var(--muted);cursor:pointer;min-height:56px}
 .tab svg{width:23px;height:23px}
 .tab[aria-current=page]{color:var(--rose);font-weight:700}
@@ -303,6 +303,8 @@ const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const today=()=>iso(new Date());
 const dshow=s=>{if(!s)return'';const p=s.split('-');return p[2]+'/'+p[1]+'/'+p[0]};
 const vkey=(c,s)=>c+'|'+s;
+/* who may see profits, costs and statistics */
+const isBoss=()=>ME.owner;
 const okImg=u=>typeof u==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(u);
 const itThumb=it=>thumb(S.products[it.pid]||{name:it.name},'pth sm');
 const thumb=(p,cls)=>okImg(p.photo)?'<img class="'+(cls||'pth')+'" src="'+esc(p.photo)+'" alt="'+esc(p.name||'')+'">':'<span class="'+(cls||'pth')+'" aria-hidden="true">'+I.hanger+'</span>';
@@ -431,7 +433,7 @@ function report(r){
   const x={n:0,sales:0,cost:0,gross:0,exp:0,net:0,pieces:0,returns:0,ship:0,shipProfit:0,models:{},wil:{}};
   for(const o of Object.values(S.orders)){
     const c=oCalc(o);
-    if(o.status==='delivered'&&inR(o.deliveredAt||o.date,r)){
+    if(o.status!=='cancelled'&&inR(o.date,r)){
       x.n++;x.sales+=c.sub-c.disc;x.cost+=c.cost;x.gross+=c.profit;x.pieces+=c.qty;
       for(const it of o.items||[])x.models[it.name]=(x.models[it.name]||0)+n(it.qty);
       if(o.wilaya)x.wil[o.wilaya]=(x.wil[o.wilaya]||0)+1;
@@ -468,7 +470,7 @@ const hiddenNote='<div class="card empty" style="padding:14px">القائمة م
 
 /* ---------- shell ---------- */
 const TABS=[['home','الرئيسية',I.home],['orders','الطلبيات',I.bag],['stock','المخزن',I.hanger],['profit','الأرباح',I.chart]];
-function renderTabs(){$('#tabs').innerHTML=TABS.map(t=>'<button class="tab" data-act="tab" data-v="'+t[0]+'"'+(V.tab===t[0]?' aria-current="page"':'')+'>'+t[2]+'<span>'+t[1]+'</span></button>').join('')}
+function renderTabs(){if(!isBoss()&&V.tab==='profit')V.tab='home';$('#tabs').parentNode.style.setProperty('--tabn',isBoss()?4:3);$('#tabs').innerHTML=TABS.filter(t=>isBoss()||t[0]!=='profit').map(t=>'<button class="tab" data-act="tab" data-v="'+t[0]+'"'+(V.tab===t[0]?' aria-current="page"':'')+'>'+t[2]+'<span>'+t[1]+'</span></button>').join('')}
 function themeIcon(){const r=document.documentElement.dataset.theme;const dark=r?r==='dark':matchMedia('(prefers-color-scheme: dark)').matches;$('#btnTheme').innerHTML=$('#mbTheme').innerHTML=dark?I.sun:I.moon}
 function render(){
   refreshNums();renderTabs();themeIcon();
@@ -498,8 +500,8 @@ function vHome(){
   const counts={};STATUSES.forEach(s=>counts[s[0]]=0);Object.values(S.orders).forEach(o=>counts[o.status]=(counts[o.status]||0)+1);
   const recent=sortOrders(Object.values(S.orders).filter(o=>o.status!=='delivered')).slice(0,5);if(V.rOld)recent.reverse();
   const mName=new Date().toLocaleDateString('ar-DZ',{month:'long'});
-  let h='<section class="stats">'+
-   '<div class="stat key"><div class="l">الربح الصافي لشهر '+esc(mName)+'</div><div class="v '+(r.net<0?'neg':'')+'">'+da(r.net)+'</div><div class="h">'+r.n+' طلبية مسلّمة · '+r.pieces+' قطعة · بعد خصم المصاريف</div></div>'+
+  let h=!isBoss()?'':'<section class="stats">'+
+   '<div class="stat key"><div class="l">الربح الصافي لشهر '+esc(mName)+'</div><div class="v '+(r.net<0?'neg':'')+'">'+da(r.net)+'</div><div class="h">'+r.n+' طلبية · '+r.pieces+' قطعة · بعد خصم المصاريف</div></div>'+
    '<div class="stat"><div class="l">مداخيل الشهر</div><div class="v">'+da(r.sales)+'</div></div>'+
    '<div class="stat"><div class="l">طلبيات هذا الشهر</div><div class="v"><span class="num">'+monthN+'</span> <small>طلبية</small></div></div>'+
   '</section>';
@@ -533,8 +535,8 @@ function vStock(){
   if(q)prods=prods.filter(p=>(PNO[p.id]+' '+p.name+' '+(p.code||'')+' '+(p.colors||[]).join(' ')).toLowerCase().includes(q));
   let pieces=0,val=0,pval=0;
   Object.values(S.products).forEach(p=>{const t=prodTotals(p,sold);pieces+=t.r;val+=t.r*n(p.cost);pval+=t.r*n(p.price)});
-  let h='<section class="stats"><div class="stat"><div class="l">القطع المتبقية</div><div class="v"><span class="num">'+fmt(pieces)+'</span></div></div>'+
-   '<div class="stat"><div class="l">قيمة المخزن (شراء)</div><div class="v">'+da(val)+'</div><div class="h">بسعر البيع '+da(pval)+'</div></div></section>';
+  let h='<section class="stats"><div class="stat"'+(isBoss()?'':' style="grid-column:1/-1"')+'><div class="l">القطع المتبقية</div><div class="v"><span class="num">'+fmt(pieces)+'</span></div></div>'+
+   (isBoss()?'<div class="stat"><div class="l">قيمة المخزن (شراء)</div><div class="v">'+da(val)+'</div><div class="h">بسعر البيع '+da(pval)+'</div></div>':'')+'</section>';
   h+='<div class="search">'+I.search+'<input id="iq" type="search" placeholder="بحث عن مودال أو لون…" value="'+esc(V.iq)+'"></div>';
   if(!prods.length)return h+'<div class="card empty">'+I.big+'<div>'+(q?'لا توجد نتائج':'المخزن فارغ. أضيفي أول مودال بألوانه ومقاساته.')+'</div><button class="btn pri" data-act="newprod">'+I.plus+'إضافة مودال</button></div>';
   h+=tools(prods.length,'مودال',null,'pOld');
@@ -542,7 +544,7 @@ function vStock(){
     const t=prodTotals(p,sold);
     return '<div class="orow"><span class="ono num" aria-label="رقم المودال">'+esc(PNO[p.id]||'')+'</span><button class="item" data-act="prod" data-id="'+esc(p.id)+'" style="flex-direction:row;align-items:flex-start;gap:12px">'+thumb(p)+'<div class="grow" style="display:flex;flex-direction:column;gap:4px;min-width:0"><div class="row between"><span class="t">'+esc(p.name)+'</span><span class="amt"><span class="num">'+fmt(t.r)+'</span> <small class="muted">قطعة</small></span></div>'+
      '<div class="s">'+(p.colors||[]).map(c=>swatch(c)+esc(c)).join('، ')+' · '+esc((p.sizes||[]).join(' '))+'</div>'+
-     '<div class="row between wrap sm" style="row-gap:4px"><span class="muted">بيع '+da(p.price)+' · شراء '+da(p.cost)+'</span><span>'+(t.sd?'<span class="tag ok">بيع '+t.sd+'</span>':'')+'</span></div></div></button></div>';
+     '<div class="row between wrap sm" style="row-gap:4px"><span class="muted">بيع '+da(p.price)+(isBoss()?' · شراء '+da(p.cost):'')+'</span><span>'+(t.sd?'<span class="tag ok">بيع '+t.sd+'</span>':'')+'</span></div></div></button></div>';
   }).join('')+'</div>';
   return h;
 }
@@ -552,11 +554,11 @@ function vProfit(){
   let h='<div class="chips">'+P.map(p=>'<button class="chip" data-act="period" data-v="'+p[0]+'" aria-pressed="'+(V.period===p[0])+'">'+p[1]+'</button>').join('')+'</div>';
   if(V.period==='range')h+='<div class="card g2"><div class="f"><label for="pF">من تاريخ</label><input id="pF" type="date" value="'+esc(r.from)+'"></div><div class="f"><label for="pT">إلى تاريخ</label><input id="pT" type="date" value="'+esc(r.to)+'"></div></div>';
   h+='<section class="stats"><div class="stat key"><div class="l">الربح الصافي</div><div class="v '+(x.net<0?'neg':'')+'">'+da(x.net)+'</div><div class="h">'+(r?'من '+esc(dshow(r.from))+' إلى '+esc(dshow(r.to)):'منذ البداية')+'</div></div>'+
-   '<div class="stat"><div class="l">المداخيل</div><div class="v">'+da(x.sales)+'</div><div class="h">'+x.n+' طلبية مسلّمة · '+x.pieces+' قطعة</div></div>'+
+   '<div class="stat"><div class="l">المداخيل</div><div class="v">'+da(x.sales)+'</div><div class="h">'+x.n+' طلبية · '+x.pieces+' قطعة</div></div>'+
    '<div class="stat"><div class="l">تكلفة السلع</div><div class="v">'+da(x.cost)+'</div></div>'+
    '<div class="stat"><div class="l">الربح الإجمالي</div><div class="v">'+da(x.gross)+'</div><div class="h">المداخيل − التكلفة</div></div>'+
    '<div class="stat"><div class="l">المصاريف</div><div class="v">'+da(x.exp)+'</div><div class="h">ملغاة في الفترة: '+x.returns+'</div></div></section>';
-  h+='<p class="hint" style="margin:0">المداخيل = ما دفعته الزبونات ثمناً للقطع (بعد التخفيض) في الطلبيات المسلّمة. الربح يُحسب عند التسليم، والتوصيل لا يدخل فيه إلا إذا كان على حسابك.</p>';
+  h+='<p class="hint" style="margin:0">المداخيل = ما تدفعه الزبونات ثمناً للقطع (بعد التخفيض). ربح الطلبية يُحسب في يوم تسجيلها، ويُلغى تلقائياً إذا أُلغيت الطلبية. التوصيل لا يدخل في الربح إلا إذا كان على حسابك.</p>';
   h+='<button class="btn" data-act="printprofit">'+I.print+'طباعة ملخص الفترة (PDF)</button>';
   const cp=capital();
   h+='<section class="card"><div class="sect"><h3>رأس المال الآن</h3><span class="xs muted">بسعر الشراء</span></div>'+
@@ -621,7 +623,7 @@ function openOrder(id){
    '<div class="kv"><span class="k">مجموع القطع</span><span class="v">'+da(c.sub)+'</span>'+(c.disc?'<span class="k">تخفيض</span><span class="v">− '+da(c.disc)+'</span>':'')+
    '<span class="k">التوصيل'+(c.free?' (على حسابي)':'')+'</span><span class="v">'+(c.free?'0':da(c.fee))+'</span>'+
    '<span class="k tot">المبلغ المطلوب من الزبونة</span><span class="v tot">'+da(c.total)+'</span>'+
-   '<span class="k">الربح</span><span class="v '+(c.profit<0?'neg':'pos')+'">'+da(c.profit)+'</span></div>'+
+   (isBoss()?'<span class="k">الربح</span><span class="v '+(c.profit<0?'neg':'pos')+'">'+da(c.profit)+'</span>':'')+'</div>'+
    (o.notes?'<div class="banner info">'+esc(o.notes)+'</div>':'')+
    '<div><div class="hint" style="margin-bottom:6px">تغيير الحالة</div><div class="stepper">'+STATUSES.map(s=>'<button class="s-'+s[0]+'" data-act="ostatus" data-id="'+esc(o.id)+'" data-v="'+s[0]+'" aria-pressed="'+(o.status===s[0])+'">'+s[1]+'</button>').join('')+'</div></div>'+
    '<button class="btn" data-act="ocopy" data-id="'+esc(o.id)+'">نسخ ملخص الطلبية</button>';
@@ -717,7 +719,7 @@ function formOrder(){
 }
 function renderLive(){
   const c=oCalc(formOrder());
-  $('#f_live').innerHTML='<div class="row"><span>المطلوب من الزبونة</span><b class="num">'+fmt(c.total)+' دج</b></div><div class="row xs" style="opacity:.8"><span>'+c.qty+' قطعة</span><span>الربح: <span class="num">'+fmt(c.profit)+'</span> دج</span></div>';
+  $('#f_live').innerHTML='<div class="row"><span>المطلوب من الزبونة</span><b class="num">'+fmt(c.total)+' دج</b></div><div class="row xs" style="opacity:.8"><span>'+c.qty+' قطعة</span>'+(isBoss()?'<span>الربح: <span class="num">'+fmt(c.profit)+'</span> دج</span>':'')+'</div>';
 }
 function knownCustomer(){
   const ph=$('#f_phone').value.replace(/\D/g,''),box=$('#f_known');
@@ -757,7 +759,7 @@ function openProd(id){
   const grid='<div class="tbl"><table><thead><tr><th class="l">اللون</th>'+(p.sizes||[]).map(s=>'<th>'+esc(s)+'</th>').join('')+'<th>المجموع</th></tr></thead><tbody>'+
     (p.colors||[]).map(c=>{let rt=0;return '<tr><td class="l">'+swatch(c)+esc(c)+'</td>'+(p.sizes||[]).map(s=>{const q=remain(p,c,s,sold);rt+=q;return '<td class="'+(q<=0?'q0':q<=low?'qlow':'')+'">'+q+'</td>'}).join('')+'<td><b>'+rt+'</b></td></tr>'}).join('')+'</tbody></table></div>';
   const body=(okImg(p.photo)?'<img class="pbig" src="'+esc(p.photo)+'" alt="'+esc(p.name)+'">':'')+'<div class="stats"><div class="stat"><div class="l">متبقي</div><div class="v"><span class="num">'+t.r+'</span></div></div><div class="stat"><div class="l">مباع/محجوز</div><div class="v"><span class="num">'+t.sd+'</span></div></div>'+
-   '<div class="stat"><div class="l">سعر البيع</div><div class="v">'+da(p.price)+'</div></div><div class="stat"><div class="l">سعر الشراء</div><div class="v">'+da(p.cost)+'</div><div class="h">ربح القطعة '+da(n(p.price)-n(p.cost))+'</div></div></div>'+
+   '<div class="stat"'+(isBoss()?'':' style="grid-column:1/-1"')+'><div class="l">سعر البيع</div><div class="v">'+da(p.price)+'</div></div>'+(isBoss()?'<div class="stat"><div class="l">سعر الشراء</div><div class="v">'+da(p.cost)+'</div><div class="h">ربح القطعة '+da(n(p.price)-n(p.cost))+'</div></div>':'')+'</div>'+
    '<div><div class="hint" style="margin-bottom:6px">الكميات المتبقية حسب اللون والمقاس</div>'+grid+'</div>'+(p.notes?'<div class="banner info">'+esc(p.notes)+'</div>':'');
   refreshNums();sheet(PNO[p.id]+' · '+p.name,body,'<button class="btn bad" data-act="pdel" data-id="'+esc(p.id)+'">حذف</button><button class="btn pri" data-act="pedit" data-id="'+esc(p.id)+'">تعديل / إضافة كمية</button>');
 }
@@ -768,7 +770,7 @@ function openProdForm(id){
   if(p)PF.colors.forEach(c=>PF.sizes.forEach(s=>PF.q[vkey(c,s)]=remain(p,c,s,sold)));
   const body='<div class="box"><div class="box-t">صورة المودال</div><div class="phbox"><span id="pf_ph"></span><div class="row wrap" style="gap:6px"><label class="btn sm" for="pf_file" style="cursor:pointer">'+I.plus+'<span id="pf_phl">اختيار صورة</span></label><button class="btn sm bad" data-act="rmphoto" id="pf_rm">حذف الصورة</button></div></div><input type="file" id="pf_file" accept="image/*" hidden></div>'+
    '<div class="f"><label for="pf_name">اسم المودال</label><input id="pf_name" value="'+esc(p?p.name:'')+'" placeholder="مثال: فستان ساتان طويل"></div>'+
-   '<div class="g2"><div class="f"><label for="pf_cost">سعر الشراء للقطعة (دج)</label><input id="pf_cost" type="number" inputmode="numeric" value="'+esc(p?p.cost:'')+'"></div><div class="f"><label for="pf_price">سعر البيع (دج)</label><input id="pf_price" type="number" inputmode="numeric" value="'+esc(p?p.price:'')+'"></div></div>'+
+   '<div class="g2"><div class="f"'+(isBoss()?'':' hidden')+'><label for="pf_cost">سعر الشراء للقطعة (دج)</label><input id="pf_cost" type="number" inputmode="numeric" value="'+esc(p?p.cost:'')+'"></div><div class="f"'+(isBoss()?'':' style="grid-column:1/-1"')+'><label for="pf_price">سعر البيع (دج)</label><input id="pf_price" type="number" inputmode="numeric" value="'+esc(p?p.price:'')+'"></div></div>'+
    '<div class="box"><div class="box-t">الألوان</div><div class="tags" id="pf_ctags"></div><div class="row"><div class="f grow"><input id="pf_cin" placeholder="اكتبي لوناً ثم إضافة" aria-label="لون جديد"></div><button class="btn" data-act="addcolor">إضافة</button></div></div>'+
    '<div class="box"><div class="box-t">المقاسات</div><div class="tags" id="pf_stags"></div><div class="row wrap"><button class="btn sm" data-act="sizeset" data-v="S,M,L,XL,XXL">S → XXL</button><button class="btn sm" data-act="sizeset" data-v="36,38,40,42,44,46">36 → 46</button><button class="btn sm" data-act="sizeset" data-v="مقاس واحد">مقاس واحد</button></div>'+
    '<div class="row"><div class="f grow"><input id="pf_sin" placeholder="مقاس آخر" aria-label="مقاس جديد"></div><button class="btn" data-act="addsize">إضافة</button></div></div>'+
@@ -800,7 +802,7 @@ function saveProd(){
   if(!PF.colors.length||!PF.sizes.length){toast('أضيفي الألوان والمقاسات');return}
   const old=PF.id?S.products[PF.id]:null,id=PF.id||uid(),sold=soldMap(),stock=Object.assign({},old?old.stock:{});
   PF.colors.forEach(c=>PF.sizes.forEach(s=>{const k=vkey(c,s);stock[k]=(PF.q[k]||0)+(sold[id+'|'+k]||0)}));
-  const p=Object.assign({},old||{},{id,name,photo:PF.photo||'',cost:n($('#pf_cost').value),price:n($('#pf_price').value),colors:PF.colors,sizes:PF.sizes,stock,notes:$('#pf_notes').value.trim(),createdAt:old?old.createdAt:new Date().toISOString()});
+  const p=Object.assign({},old||{},{id,name,photo:PF.photo||'',cost:isBoss()?n($('#pf_cost').value):n(old&&old.cost),price:n($('#pf_price').value),colors:PF.colors,sizes:PF.sizes,stock,notes:$('#pf_notes').value.trim(),createdAt:old?old.createdAt:new Date().toISOString()});
   put('products',p);closeCur();toast(old?'تم تحديث المودال':'تمت إضافة المودال');
 }
 
@@ -825,8 +827,8 @@ function openSettings(){
      '<button class="btn pri" data-act="admadd">'+I.plus+'إضافة مشرف</button></div>':'');
   const body=acc+'<div class="f"><label for="s_low">تنبيه عندما تبقى من المقاس قطع أقل من أو تساوي</label><input id="s_low" type="number" inputmode="numeric" min="0" value="'+esc(S.settings.low)+'"></div>'+
    '<button class="btn" data-act="slow">حفظ حد التنبيه</button>'+
-   '<div class="box"><div class="box-t">النسخة الاحتياطية</div><div class="hint">بياناتك محفوظة بشكل دائم في التطبيق. النسخة الاحتياطية للاحتياط، ولنقل البيانات من نسخة Claude.</div>'+
-   '<div class="row wrap"><button class="btn" data-act="export">تنزيل نسخة</button><button class="btn" data-act="copyjson">نسخ البيانات</button><button class="btn" data-act="import">استرجاع من ملف</button></div></div>'+
+   (isBoss()?'':'<!--')+'<div class="box"><div class="box-t">النسخة الاحتياطية</div><div class="hint">بياناتك محفوظة بشكل دائم في التطبيق. النسخة الاحتياطية للاحتياط، ولنقل البيانات من نسخة Claude.</div>'+
+   '<div class="row wrap"><button class="btn" data-act="export">تنزيل نسخة</button><button class="btn" data-act="copyjson">نسخ البيانات</button><button class="btn" data-act="import">استرجاع من ملف</button></div></div>'+(isBoss()?'':'-->')+
    '<div class="muted sm" style="text-align:center">'+Object.keys(S.products).length+' مودال · '+Object.keys(S.orders).length+' طلبية · '+Object.keys(S.expenses).length+' مصروف</div>'+
    '<div style="text-align:center"><span class="sig">Ronak Shop</span></div>';
   sheet('الإعدادات',body);
@@ -916,24 +918,24 @@ function periodLabel(p,r){return {month:'هذا الشهر',last:'الشهر ا�
 function printProfit(){
   refreshNums();
   const r=range(V.period),x=report(r),cp=capital();
-  const dl=Object.values(S.orders).filter(o=>o.status==='delivered'&&inR(o.deliveredAt||o.date,r)).sort((a,b)=>(a.deliveredAt||a.date||'').localeCompare(b.deliveredAt||b.date||''));
-  const other=byAdded(Object.values(S.orders).filter(o=>o.status!=='delivered'&&inR(o.date,r)),true);
+  const dl=byAdded(Object.values(S.orders).filter(o=>o.status!=='cancelled'&&inR(o.date,r)),true);
+  const other=byAdded(Object.values(S.orders).filter(o=>o.status==='cancelled'&&inR(o.date,r)),true);
   const ex=Object.values(S.expenses).filter(e=>inR(e.date,r)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   let si=0,sc=0,sp=0;dl.forEach(o=>{const c=oCalc(o);si+=c.sub-c.disc;sc+=c.cost;sp+=c.profit});
   const cnt={};STATUSES.forEach(t=>cnt[t[0]]=0);Object.values(S.orders).filter(o=>inR(o.date,r)).forEach(o=>cnt[o.status]++);
   makePdf({title:'ملخص الطلبيات والمعاملات المالية',subtitle:periodLabel(V.period,r),
     summary:[{l:'الربح الصافي',v:nm(x.net)+' DA',hl:true},{l:'المداخيل',v:nm(x.sales)+' DA'},{l:'تكلفة السلع المباعة',v:nm(x.cost)+' DA'},{l:'المصاريف',v:nm(x.exp)+' DA'},
-      {l:'الربح الإجمالي',v:nm(x.gross)+' DA'},{l:'الطلبيات المسلّمة',v:x.n+' طلبية · '+x.pieces+' قطعة'},{l:'طلبيات أخرى في الفترة',v:'جديدة '+cnt.new+' · إرسال '+cnt.shipped+' · ملغاة '+cnt.cancelled},{l:'رأس المال الآن',v:nm(cp.now)+' DA',hl:true}],
-    note:'الربح الصافي = المداخيل − تكلفة السلع − المصاريف. يُحسب ربح الطلبية يوم تسليمها. رأس المال = السلع في المخزن وفي الطلبيات غير المسلّمة بسعر الشراء.',
+      {l:'الربح الإجمالي',v:nm(x.gross)+' DA'},{l:'طلبيات الفترة',v:x.n+' طلبية · '+x.pieces+' قطعة'},{l:'الطلبيات الملغاة',v:cnt.cancelled+' طلبية'},{l:'رأس المال الآن',v:nm(cp.now)+' DA',hl:true}],
+    note:'الربح الصافي = المداخيل − تكلفة السلع − المصاريف. يُحسب ربح الطلبية يوم تسجيلها، والملغاة لا تُحسب. رأس المال = السلع في المخزن وفي الطلبيات غير المسلّمة بسعر الشراء.',
     sections:[
-      {title:'الطلبيات المسلّمة',columns:[{h:'الرقم',w:.8},{h:'تاريخ التسليم',w:1},{h:'الزبونة',w:1.5},{h:'الولاية',w:1},{h:'القطع',w:3},{h:'المداخيل',w:1,num:1},{h:'التكلفة',w:1,num:1},{h:'الربح',w:1,num:1}],
-       rows:dl.map(o=>{const c=oCalc(o);return [NO[o.id],dshow(o.deliveredAt||o.date),o.name,o.wilaya,itemsTxt(o),nm(c.sub-c.disc),nm(c.cost),nm(c.profit)]}),
-       total:['المجموع','','','','',nm(si),nm(sc),nm(sp)],empty:'لا توجد طلبيات مسلّمة في هذه الفترة'},
+      {title:'طلبيات الفترة',columns:[{h:'الرقم',w:.75},{h:'التاريخ',w:.95},{h:'الزبونة',w:1.4},{h:'الولاية',w:.95},{h:'القطع',w:2.6},{h:'الحالة',w:.95},{h:'المداخيل',w:.95,num:1},{h:'التكلفة',w:.95,num:1},{h:'الربح',w:.95,num:1}],
+       rows:dl.map(o=>{const c=oCalc(o);return [NO[o.id],dshow(o.date),o.name,o.wilaya,itemsTxt(o),SL[o.status],nm(c.sub-c.disc),nm(c.cost),nm(c.profit)]}),
+       colors:dl.map(o=>{const a=[];a[5]=o.status==='delivered'?PC.ok:PC.gold;return a}),
+       total:['المجموع','','','','','',nm(si),nm(sc),nm(sp)],empty:'لا توجد طلبيات في هذه الفترة'},
       {title:'المصاريف',columns:[{h:'التاريخ',w:1},{h:'النوع',w:1.3},{h:'البيان',w:4},{h:'المبلغ',w:1.2,num:1}],
        rows:ex.map(e=>[dshow(e.date),e.cat||'',e.label||'',nm(e.amount)]),total:['المجموع','','',nm(x.exp)],empty:'لا مصاريف في هذه الفترة'},
-      {title:'طلبيات أخرى في الفترة (جديدة، قيد الإرسال، ملغاة)',columns:[{h:'الرقم',w:.8},{h:'التاريخ',w:1},{h:'الزبونة',w:1.5},{h:'الولاية',w:1},{h:'القطع',w:3},{h:'المبلغ',w:1,num:1},{h:'الحالة',w:1.1}],
-       rows:other.map(o=>[NO[o.id],dshow(o.date),o.name,o.wilaya,itemsTxt(o),nm(oCalc(o).total),SL[o.status]]),
-       colors:other.map(o=>{const a=[];a[6]=o.status==='cancelled'?PC.bad:PC.gold;return a}),empty:'لا توجد'}
+      {title:'الطلبيات الملغاة في الفترة (لا تدخل في الربح)',columns:[{h:'الرقم',w:.8},{h:'التاريخ',w:1},{h:'الزبونة',w:1.5},{h:'الولاية',w:1},{h:'القطع',w:3},{h:'المبلغ',w:1,num:1}],
+       rows:other.map(o=>[NO[o.id],dshow(o.date),o.name,o.wilaya,itemsTxt(o),nm(oCalc(o).total)]),empty:'لا توجد'}
     ]},'ronak-shop-'+(r?r.from+'_'+r.to:'all')+'.pdf');
 }
 /* choose which orders go into the printout: pick a period, its orders are ticked, untick any */
@@ -964,7 +966,7 @@ function printOrders(ids,pr){
   refreshNums();
   const list=currentOrders().filter(o=>!ids||ids.has(o.id));let tot=0,prof=0;list.forEach(o=>{const c=oCalc(o);tot+=c.total;if(o.status!=='cancelled')prof+=c.profit});
   makePdf({title:'قائمة الطلبيات',subtitle:ids?(pr?'من '+dshow(pr.from)+' إلى '+dshow(pr.to)+' · ':'')+list.length+' طلبية':(V.of==='all'?'كل الحالات':'الحالة: '+SL[V.of])+(V.q.trim()?' · بحث: '+V.q.trim():'')+' · '+list.length+' طلبية',
-    summary:[{l:'عدد الطلبيات',v:String(list.length)},{l:'مجموع المبالغ المطلوبة',v:nm(tot)+' DA'},{l:'الربح (بدون الملغاة)',v:nm(prof)+' DA',hl:true}],
+    summary:[{l:'عدد الطلبيات',v:String(list.length)},{l:'مجموع المبالغ المطلوبة',v:nm(tot)+' DA'},...(isBoss()?[{l:'الربح (بدون الملغاة)',v:nm(prof)+' DA',hl:true}]:[])],
     sections:[{title:'الطلبيات',columns:[{h:'الرقم',w:.75},{h:'التاريخ',w:.95},{h:'الزبونة',w:1.4},{h:'الهاتف',w:1.15},{h:'الولاية',w:1},{h:'القطع',w:2.8},{h:'المبلغ',w:1,num:1},{h:'الحالة',w:1}],
       rows:list.map(o=>[NO[o.id],dshow(o.date),o.name,o.phone||'',o.wilaya,itemsTxt(o),nm(oCalc(o).total),SL[o.status]]),
       colors:list.map(o=>{const a=[];a[7]=o.status==='delivered'?PC.ok:o.status==='cancelled'?PC.bad:PC.gold;return a}),

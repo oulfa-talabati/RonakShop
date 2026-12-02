@@ -255,7 +255,7 @@ td input{width:62px;text-align:center;border:1px solid var(--line);border-radius
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signOut} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,getDoc} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,onSnapshot,setDoc,deleteDoc,getDoc,query,orderBy,limit} from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
 import {firebaseConfig,OWNER_EMAIL} from './firebase-config.js';
 {
 'use strict';
@@ -305,6 +305,12 @@ const dshow=s=>{if(!s)return'';const p=s.split('-');return p[2]+'/'+p[1]+'/'+p[0
 const vkey=(c,s)=>c+'|'+s;
 /* who may see profits, costs and statistics */
 const isBoss=()=>ME.owner;
+/* may this person change this order? (admins: only their own) */
+const canEditOrder=o=>!!o&&(ME.owner||(!!o.createdBy&&o.createdBy.email===ME.email));
+/* record what an admin changed (owner's own changes are not recorded) */
+const logAct=(action,target)=>{if(ME.owner||!fdb)return;const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  setDoc(doc(fdb,'logs',id),{at:new Date().toISOString(),email:ME.email,name:myName(),action:String(action||''),target:String(target||'')}).catch(()=>{})};
+const oLabel=o=>'طلبية '+(NO[o.id]||'')+' · '+(o.name||'');
 const okImg=u=>typeof u==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(u);
 const itThumb=it=>thumb(S.products[it.pid]||{name:it.name},'pth sm');
 const thumb=(p,cls)=>okImg(p.photo)?'<img class="'+(cls||'pth')+'" src="'+esc(p.photo)+'" alt="'+esc(p.name||'')+'">':'<span class="'+(cls||'pth')+'" aria-hidden="true">'+I.hanger+'</span>';
@@ -367,6 +373,7 @@ function startData(){
   });
   let f2=true;
   onSnapshot(doc(fdb,'meta','settings'),x=>{if(x.exists())S.settings=Object.assign({low:2},x.data());if(f2){f2=false;done()}else render()},()=>{if(f2){f2=false;done()}});
+  if(ME.owner)onSnapshot(query(collection(fdb,'logs'),orderBy('at','desc'),limit(300)),snap=>{S.logs=snap.docs.map(x=>Object.assign({id:x.id},x.data()));if(V.logOpen)openLog()},()=>{});
   onSnapshot(collection(fdb,'admins'),snap=>{const m={};snap.docs.forEach(x=>{const a=x.data();m[x.id]=Object.assign({email:x.id},a)});S.admins=m;render()},()=>{});
 }
 async function initStore(){
@@ -388,6 +395,15 @@ async function signIn(){
     if(e&&['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'].includes(e.code)){try{await signInWithRedirect(auth,pv)}catch(_){toast('تعذّر تسجيل الدخول')}}
     else if(!e||e.code!=='auth/popup-closed-by-user')toast('تعذّر تسجيل الدخول'+(e&&e.code==='auth/unauthorized-domain'?': أضيفي رابط الموقع في Firebase':''));
   }
+}
+S.logs=[];
+function openLog(){
+  V.logOpen=true;
+  const L=S.logs;
+  const body=L.length?'<div class="hint">آخر '+L.length+' تغيير قام به المشرفون، الأحدث أولاً.</div><div>'+L.map(g=>{const d=new Date(g.at);const t=isNaN(d)?'':dshow(iso(d))+' · '+pad(d.getHours())+':'+pad(d.getMinutes());
+     return '<div class="adm"><div class="grow"><div><b>'+esc(g.name||g.email)+'</b> '+esc(g.action)+'</div><div class="muted sm">'+esc(g.target)+'</div></div><span class="muted xs num">'+esc(t)+'</span></div>'}).join('')+'</div>':
+    '<div class="card empty" style="padding:16px">لا توجد تغييرات من المشرفين بعد.</div>';
+  sheet('سجل المشرفين',body,'<button class="btn" data-act="logback">رجوع</button>');
 }
 function gateView(){
   const logo='<div class="plate"><img src="logo.jpg" alt="شعار Ronak Shop"></div>';
@@ -584,7 +600,7 @@ let closeCur=null;
 const HB={ign:0,pend:0,open:false,last:0};
 function hPush(){try{if(HB.ign>0)HB.pend++;else history.pushState({ronak:1},'')}catch(e){}}
 function hBack(){try{HB.ign++;history.back()}catch(e){HB.ign=Math.max(0,HB.ign-1)}}
-function closeSheetDom(){$('#layer').innerHTML='';HB.open=false;closeCur=null}
+function closeSheetDom(){$('#layer').innerHTML='';HB.open=false;closeCur=null;V.logOpen=false}
 addEventListener('popstate',()=>{
   if(HB.ign>0){HB.ign--;if(HB.pend>0){HB.pend--;try{history.pushState({ronak:1},'')}catch(e){}}return}
   const dlg=document.querySelector('.scrim.dlg');
@@ -625,9 +641,10 @@ function openOrder(id){
    '<span class="k tot">المبلغ المطلوب من الزبونة</span><span class="v tot">'+da(c.total)+'</span>'+
    (isBoss()?'<span class="k">الربح</span><span class="v '+(c.profit<0?'neg':'pos')+'">'+da(c.profit)+'</span>':'')+'</div>'+
    (o.notes?'<div class="banner info">'+esc(o.notes)+'</div>':'')+
-   '<div><div class="hint" style="margin-bottom:6px">تغيير الحالة</div><div class="stepper">'+STATUSES.map(s=>'<button class="s-'+s[0]+'" data-act="ostatus" data-id="'+esc(o.id)+'" data-v="'+s[0]+'" aria-pressed="'+(o.status===s[0])+'">'+s[1]+'</button>').join('')+'</div></div>'+
+   (canEditOrder(o)?'<div><div class="hint" style="margin-bottom:6px">تغيير الحالة</div><div class="stepper">'+STATUSES.map(s=>'<button class="s-'+s[0]+'" data-act="ostatus" data-id="'+esc(o.id)+'" data-v="'+s[0]+'" aria-pressed="'+(o.status===s[0])+'">'+s[1]+'</button>').join('')+'</div></div>':
+    '<div class="banner">هذه الطلبية أضافها شخص آخر، لا يمكنك تعديلها أو حذفها أو تغيير حالتها.</div>')+
    '<button class="btn" data-act="ocopy" data-id="'+esc(o.id)+'">نسخ ملخص الطلبية</button>';
-  sheet('طلبية رقم '+NO[o.id],body,'<button class="btn bad" data-act="odel" data-id="'+esc(o.id)+'">حذف</button><button class="btn pri" data-act="oedit" data-id="'+esc(o.id)+'">تعديل</button>');
+  sheet('طلبية رقم '+NO[o.id],body,canEditOrder(o)?'<button class="btn bad" data-act="odel" data-id="'+esc(o.id)+'">حذف</button><button class="btn pri" data-act="oedit" data-id="'+esc(o.id)+'">تعديل</button>':'');
 }
 function orderText(o){
   const c=oCalc(o);refreshNums();
@@ -637,13 +654,14 @@ function orderText(o){
 }
 function setStatus(id,st){
   const o=S.orders[id];if(!o||o.status===st)return;
+  if(!canEditOrder(o)){toast('لا يمكنك تعديل طلبية أضافها شخص آخر');return}
   if(!ACTIVE.has(o.status)&&ACTIVE.has(st)){
     const sold=soldMap(id);
     for(const it of o.items||[]){const p=S.products[it.pid];if(p&&remain(p,it.color,it.size,sold)<n(it.qty)){toast('الكمية غير كافية في المخزن: '+it.name+' '+it.color+' '+it.size);return}}
   }
   const u=Object.assign({},o,{status:st});
   if(st==='delivered')u.deliveredAt=o.deliveredAt||today();else delete u.deliveredAt;
-  put('orders',u).then(()=>{});openOrder(id);toast('الحالة: '+SL[st]);
+  put('orders',u).then(()=>{});logAct('غيّر حالة الطلبية إلى «'+SL[st]+'»',oLabel(o));openOrder(id);toast('الحالة: '+SL[st]);
 }
 
 /* order form */
@@ -750,7 +768,7 @@ function saveOrder(){
     notes:$('#f_notes').value.trim(),items:clean(F.items),createdAt:old?old.createdAt:new Date().toISOString()});
   if(!old)o.createdBy={email:ME.email,name:myName()};else o.updatedBy={email:ME.email,name:myName()};
   if(st==='delivered')o.deliveredAt=(old&&old.deliveredAt)||today();else delete o.deliveredAt;
-  put('orders',o);closeCur();toast(old?'تم تعديل الطلبية':'تمت إضافة الطلبية رقم '+NO[o.id]);
+  put('orders',o);closeCur();logAct(old?'عدّل الطلبية':'أضاف طلبية',oLabel(o));toast(old?'تم تعديل الطلبية':'تمت إضافة الطلبية رقم '+NO[o.id]);
 }
 
 /* product detail + form */
@@ -803,7 +821,7 @@ function saveProd(){
   const old=PF.id?S.products[PF.id]:null,id=PF.id||uid(),sold=soldMap(),stock=Object.assign({},old?old.stock:{});
   PF.colors.forEach(c=>PF.sizes.forEach(s=>{const k=vkey(c,s);stock[k]=(PF.q[k]||0)+(sold[id+'|'+k]||0)}));
   const p=Object.assign({},old||{},{id,name,photo:PF.photo||'',cost:isBoss()?n($('#pf_cost').value):n(old&&old.cost),price:n($('#pf_price').value),colors:PF.colors,sizes:PF.sizes,stock,notes:$('#pf_notes').value.trim(),createdAt:old?old.createdAt:new Date().toISOString()});
-  put('products',p);closeCur();toast(old?'تم تحديث المودال':'تمت إضافة المودال');
+  put('products',p);closeCur();logAct(old?'عدّل المودال':'أضاف مودالاً',p.name);toast(old?'تم تحديث المودال':'تمت إضافة المودال');
 }
 
 /* expenses */
@@ -817,6 +835,7 @@ function openExp(id){
 
 /* settings */
 function openSettings(){
+  V.logOpen=false;
   const adm=Object.values(S.admins).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ar'));
   const acc='<div class="box"><div class="box-t">حسابي</div><div class="num" style="font-weight:600">'+esc(ME.email)+'</div><div class="muted sm">'+(ME.owner?'المالكة':'مشرفة')+' · الاسم على الطلبيات: '+esc(myName())+'</div>'+
    (ME.owner?'<div class="row"><div class="f grow"><input id="s_oname" value="'+esc(S.settings.ownerName||'')+'" placeholder="اسمك كما يظهر على الطلبيات" aria-label="اسمي"></div><button class="btn" data-act="soname">حفظ</button></div>':'')+
@@ -824,7 +843,7 @@ function openSettings(){
    (ME.owner?'<div class="box"><div class="box-t">المشرفون</div><div class="hint">المشرف يدخل بحساب Google الخاص به، ويستطيع إضافة الطلبيات والمودالات وتعديلها. ويظهر اسمه على الطلبيات التي يضيفها.</div>'+
      (adm.length?'<div>'+adm.map(a=>'<div class="adm"><div class="grow"><div style="font-weight:700">'+esc(a.name||'')+'</div><div class="muted sm num">'+esc(a.email)+'</div></div><button class="btn sm bad" data-act="admdel" data-id="'+esc(a.email)+'">إزالة</button></div>').join('')+'</div>':'<div class="muted sm">لا يوجد مشرفون بعد.</div>')+
      '<div class="g2"><div class="f"><label for="a_email">إيميل Google</label><input id="a_email" type="email" inputmode="email" dir="ltr" placeholder="name@gmail.com"></div><div class="f"><label for="a_name">الاسم</label><input id="a_name" placeholder="مثال: سارة"></div></div>'+
-     '<button class="btn pri" data-act="admadd">'+I.plus+'إضافة مشرف</button></div>':'');
+     '<button class="btn pri" data-act="admadd">'+I.plus+'إضافة مشرف</button><button class="btn" data-act="logopen">سجل تغييرات المشرفين'+(S.logs.length?' ('+S.logs.length+')':'')+'</button></div>':'');
   const body=acc+'<div class="f"><label for="s_low">تنبيه عندما تبقى من المقاس قطع أقل من أو تساوي</label><input id="s_low" type="number" inputmode="numeric" min="0" value="'+esc(S.settings.low)+'"></div>'+
    '<button class="btn" data-act="slow">حفظ حد التنبيه</button>'+
    (isBoss()?'':'<!--')+'<div class="box"><div class="box-t">النسخة الاحتياطية</div><div class="hint">بياناتك محفوظة بشكل دائم في التطبيق. النسخة الاحتياطية للاحتياط، ولنقل البيانات من نسخة Claude.</div>'+
@@ -996,8 +1015,8 @@ document.addEventListener('click',e=>{
       $('#psF').value=f;$('#psT').value=to;PSR={from:f,to};psRender(true);break}
     case 'close':if(closeCur)closeCur();break;
     case 'order':openOrder(id);break;
-    case 'oedit':openOrderForm(id);break;
-    case 'odel':ask('حذف هذه الطلبية نهائياً؟ القطع ترجع للمخزن.','حذف',()=>{del('orders',id);if(closeCur)closeCur();toast('تم الحذف')});break;
+    case 'oedit':if(!canEditOrder(S.orders[id])){toast('لا يمكنك تعديل طلبية أضافها شخص آخر');break}openOrderForm(id);break;
+    case 'odel':if(!canEditOrder(S.orders[id])){toast('لا يمكنك حذف طلبية أضافها شخص آخر');break}ask('حذف هذه الطلبية نهائياً؟ القطع ترجع للمخزن.','حذف',()=>{logAct('حذف الطلبية',oLabel(S.orders[id]));del('orders',id);if(closeCur)closeCur();toast('تم الحذف')});break;
     case 'ostatus':setStatus(id,v);break;
     case 'ocopy':navigator.clipboard.writeText(orderText(S.orders[id])).then(()=>toast('تم نسخ الملخص'),()=>toast('تعذّر النسخ'));break;
     case 'deltype':F.delType=v;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',x===b));break;
@@ -1007,7 +1026,7 @@ document.addEventListener('click',e=>{
     case 'newprod':openProdForm();break;
     case 'prod':openProd(id);break;
     case 'pedit':openProdForm(id);break;
-    case 'pdel':ask('حذف هذا المودال من المخزن؟ الطلبيات القديمة تبقى كما هي.','حذف',()=>{del('products',id);if(closeCur)closeCur();toast('تم الحذف')});break;
+    case 'pdel':ask('حذف هذا المودال من المخزن؟ الطلبيات القديمة تبقى كما هي.','حذف',()=>{logAct('حذف المودال',(S.products[id]||{}).name||'');del('products',id);if(closeCur)closeCur();toast('تم الحذف')});break;
     case 'addcolor':addTag('colors','#pf_cin');break;
     case 'addsize':addTag('sizes','#pf_sin');break;
     case 'sizeset':v.split(',').forEach(s=>{if(!PF.sizes.includes(s))PF.sizes.push(s)});renderPF();break;
@@ -1024,6 +1043,8 @@ document.addEventListener('click',e=>{
     case 'copyjson':copyJson();break;
     case 'import':$('#fileIn').click();break;
     case 'signin':signIn();break;
+    case 'logopen':openLog();break;
+    case 'logback':V.logOpen=false;openSettings();break;
     case 'signout':ask('تسجيل الخروج من التطبيق؟','خروج',()=>{if(closeCur)closeCur();started=false;signOut(auth).then(()=>location.reload())});break;
     case 'soname':S.settings.ownerName=$('#s_oname').value.trim();saveSettings();toast('تم الحفظ');openSettings();break;
     case 'admadd':{const em=$('#a_email').value.trim().toLowerCase(),nm2=$('#a_name').value.trim();

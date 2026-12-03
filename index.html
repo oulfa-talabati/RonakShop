@@ -230,6 +230,53 @@ td input{width:62px;text-align:center;border:1px solid var(--line);border-radius
 .fab svg{width:26px;height:26px}
 .sig{font-family:"Great Vibes",cursive;font-size:24px;color:var(--rose);direction:ltr}
 .sect{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+
+/* computer screens: wider layout, bigger and clearer text */
+@media (min-width:900px){
+  body{font-size:19px}
+  .sm{font-size:16px} .xs{font-size:14.5px}
+  main,.top-in,.mb-in{max-width:1180px}
+  main{padding:26px 32px 130px;gap:22px}
+  h2{font-size:26px} h3{font-size:22px}
+  .top{padding:22px 32px 26px}
+  .plate{width:100px;height:100px}
+  .brand b{font-size:38px}
+  .slogan{font-size:17px}
+  .top .ibtn{width:42px;height:42px}.top .ibtn svg{width:19px;height:19px}
+  .sign{font-size:24px}
+  .stats{grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .stat{padding:16px 18px}
+  .stat.key{grid-column:span 2}
+  .stat .l{font-size:17px} .stat .v{font-size:32px} .stat.key .v{font-size:44px} .stat .h{font-size:16px}
+  .list:not(section){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .item{padding:16px 18px;gap:6px}
+  .item .t{font-size:20.5px} .item .s{font-size:17px}
+  .amt{font-size:19.5px}
+  .ono{font-size:16px;width:54px;padding-top:17px}
+  .pth{width:90px;height:114px}
+  .pill{font-size:14.5px;padding:3px 12px}
+  .tag{font-size:14.5px}
+  .chip{font-size:16px;min-height:44px;padding:8px 16px}
+  .search input{font-size:18px;padding:14px 0}
+  .btn{font-size:16.5px;min-height:48px}
+  .btn.sm{font-size:15px;min-height:40px}
+  .ibtn.sm{width:44px;height:44px}
+  .tabs-in{max-width:760px}
+  .tab{font-size:15.5px;min-height:64px} .tab svg{width:26px;height:26px}
+  .fab{inset-inline-start:max(16px,calc(50% - 670px));width:66px;height:66px}
+  .sheet{max-width:880px}
+  .sh-h{padding:16px 26px} .sh-h h3{font-size:23px}
+  .sh-b{padding:22px 26px;gap:16px}
+  .sh-f{padding:14px 26px}
+  .f>label{font-size:15.5px}
+  .f input,.f select,.f textarea{font-size:17px;min-height:52px}
+  .hint{font-size:15px}
+  .kv{font-size:17.5px}
+  .box-t{font-size:17px}
+  table{font-size:16px} th{font-size:14.5px}
+  .bar .r{font-size:16px} .bar .tr{height:10px}
+  .toast{font-size:17px;bottom:110px}
+}
 .gate{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:30px 18px}
 .gate .plate{width:110px;height:110px}
 .gate h2{font-size:24px}
